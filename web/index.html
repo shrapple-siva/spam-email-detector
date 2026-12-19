@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Naive Bayes Spam Email Detector</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131b31;
+      --panel-2: #192340;
+      --border: #2a375c;
+      --text: #eef2ff;
+      --muted: #98a6c9;
+      --accent: #6366f1;
+      --spam: #ef4444;
+      --spam-bg: rgba(239, 68, 68, 0.14);
+      --ham: #10b981;
+      --ham-bg: rgba(16, 185, 129, 0.14);
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, Segoe UI, system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top right, #182346 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 24px 16px 44px;
+    }
+    .container { max-width: 1020px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 12px; margin-bottom: 18px;
+    }
+    h1 { margin: 0; font-size: 1.6rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
+    .badge-model {
+      background: var(--panel-2); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 999px; font-size: 0.84rem; color: #c7d2fe;
+    }
+    .grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; }
+    @media (max-width: 840px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+    .card {
+      background: var(--panel); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.28);
+    }
+    .card h2 { margin: 0 0 12px; font-size: 1.06rem; }
+    label { display: block; font-size: 0.84rem; color: var(--muted); margin-bottom: 6px; }
+    input[type="text"], textarea, input[type="number"] {
+      width: 100%; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; font-size: 0.94rem; font-family: inherit;
+    }
+    textarea { min-height: 155px; resize: vertical; line-height: 1.45; }
+    input:focus, textarea:focus { outline: 2px solid var(--accent); border-color: transparent; }
+    .row { margin-bottom: 12px; }
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .btn {
+      cursor: pointer; border: none; border-radius: 10px; font-weight: 600;
+      padding: 10px 15px; font-size: 0.92rem; transition: transform 0.08s ease, opacity 0.15s;
+    }
+    .btn:disabled { opacity: 0.6; cursor: wait; }
+    .btn:active { transform: translateY(1px); }
+    .btn-primary { background: var(--accent); color: white; }
+    .btn-secondary {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      padding: 7px 12px; font-size: 0.82rem;
+    }
+    .btn-secondary:hover { border-color: var(--accent); }
+    .verdict {
+      border-radius: 12px; padding: 15px; margin-bottom: 12px;
+      border: 1px solid var(--border); background: var(--panel-2);
+    }
+    .verdict.spam { background: var(--spam-bg); border-color: rgba(239,68,68,0.5); }
+    .verdict.ham { background: var(--ham-bg); border-color: rgba(16,185,129,0.5); }
+    .verdict-title { font-size: 1.38rem; font-weight: 800; margin: 0; }
+    .verdict-sub { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+    .bar-wrap {
+      height: 10px; background: var(--bg); border-radius: 999px; overflow: hidden;
+      margin: 10px 0 6px; border: 1px solid var(--border);
+    }
+    .bar-fill { height: 100%; width: 0%; transition: width 0.25s ease; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chip {
+      font-size: 0.79rem; padding: 4px 9px; border-radius: 999px;
+      font-family: ui-monospace, Consolas, monospace;
+    }
+    .chip.spam { background: var(--spam-bg); color: #fca5a5; border: 1px solid rgba(239,68,68,0.35); }
+    .chip.ham { background: var(--ham-bg); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.35); }
+    .metrics-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 10px;
+    }
+    .stat {
+      background: var(--bg); border: 1px solid var(--border);
+      border-radius: 10px; padding: 10px 12px;
+    }
+    .stat-label { font-size: 0.78rem; color: var(--muted); }
+    .stat-val { font-size: 1.12rem; font-weight: 700; margin-top: 2px; }
+    .inline-controls { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+    .inline-controls > div { flex: 1; min-width: 110px; }
+    .error-banner {
+      display: none; margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+      background: var(--spam-bg); border: 1px solid rgba(239,68,68,0.5); color: #fecaca;
+      font-size: 0.88rem;
+    }
+    .mini-verdict {
+      margin-top: 14px; padding: 14px 16px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--panel-2);
+      font-size: 1rem; font-weight: 700; display: none;
+    }
+    .mini-verdict.spam { background: var(--spam-bg); border-color: rgba(239,68,68,0.6); color: #fecaca; }
+    .mini-verdict.ham { background: var(--ham-bg); border-color: rgba(16,185,129,0.6); color: #a7f3d0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Naive Bayes Spam Email Detector</h1>
+        <div class="subtitle">Multinomial Naive Bayes classifier with Laplace smoothing &amp; token-level explainability</div>
+      </div>
+      <div class="badge-model" id="modelBadge">Loading model...</div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>Analyze an Email</h2>
+        <div class="presets">
+          <button class="btn btn-secondary" type="button" onclick="loadPreset('spam1')">Sample: Bank Phishing</button>
+          <button class="btn btn-secondary" type="button" onclick="loadPreset('spam2')">Sample: Lottery Scam</button>
+          <button class="btn btn-secondary" type="button" onclick="loadPreset('ham1')">Sample: Work Meeting</button>
+          <button class="btn btn-secondary" type="button" onclick="loadPreset('ham2')">Sample: GitHub CI Alert</button>
+        </div>
+
+        <div class="row">
+          <label for="subject">Email Subject (optional if pasting full email below)</label>
+          <input id="subject" type="text" placeholder="e.g. URGENT: Claim your $5000 reward now!" />
+        </div>
+        <div class="row">
+          <label for="body">Paste Email Here (auto-detects SPAM / NOT SPAM as soon as you paste)</label>
+          <textarea id="body" placeholder="Copy & paste any email from your inbox here — it will automatically classify as SPAM or NOT SPAM using Naive Bayes..."></textarea>
+        </div>
+        <div class="inline-controls">
+          <div>
+            <label for="threshold">Spam Threshold (0.1 – 0.9)</label>
+            <input id="threshold" type="number" min="0.1" max="0.9" step="0.05" value="0.5" />
+          </div>
+          <button class="btn btn-secondary" type="button" onclick="clearForm()" style="padding: 10px 14px;">Clear</button>
+          <button class="btn btn-primary" id="predictBtn" type="button" onclick="predictEmail()">Predict Spam / Not Spam</button>
+        </div>
+        <div class="error-banner" id="errorBanner"></div>
+        <div class="mini-verdict" id="miniVerdict"></div>
+      </div>
+
+      <div class="result-col">
+        <div class="card" style="margin-bottom: 18px;" id="resultCard">
+          <h2>Prediction Result</h2>
+          <div class="verdict" id="verdictBox">
+            <p class="verdict-title" id="verdictTitle">Waiting for input</p>
+            <div class="verdict-sub" id="verdictSub">Paste an email or pick a sample, then click Predict.</div>
+            <div class="bar-wrap"><div class="bar-fill" id="probBar"></div></div>
+            <div class="verdict-sub" id="probNumbers">P(Spam): — | P(Not Spam): —</div>
+            <div class="verdict-sub" id="vocabCoverage"></div>
+          </div>
+
+          <div style="margin-bottom: 10px;">
+            <label>Top Spam Signals</label>
+            <div class="chips" id="spamChips"><span class="verdict-sub">None yet</span></div>
+          </div>
+          <div>
+            <label>Top Not-Spam Signals</label>
+            <div class="chips" id="hamChips"><span class="verdict-sub">None yet</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Model Evaluation &amp; Training</h2>
+          <div class="metrics-grid">
+            <div class="stat"><div class="stat-label">Accuracy</div><div class="stat-val" id="mAcc">—</div></div>
+            <div class="stat"><div class="stat-label">Precision (Spam)</div><div class="stat-val" id="mPrec">—</div></div>
+            <div class="stat"><div class="stat-label">Recall (Spam)</div><div class="stat-val" id="mRec">—</div></div>
+            <div class="stat"><div class="stat-label">F1 Score</div><div class="stat-val" id="mF1">—</div></div>
+          </div>
+          <div class="inline-controls" style="margin-top: 14px;">
+            <div>
+              <label for="alpha">Laplace Alpha</label>
+              <input id="alpha" type="number" min="0.1" max="5.0" step="0.1" value="1.0" />
+            </div>
+            <button class="btn btn-secondary" type="button" onclick="retrainModel()" style="padding: 11px 14px;">Retrain Model</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PRESETS = {
+      spam1: {
+        subject: "URGENT: Your bank account has been suspended",
+        body: "Dear customer, we detected unauthorized login attempts. Verify your account password and PIN at http://secure-login-verify-bank.com within 24 hours to claim your protection."
+      },
+      spam2: {
+        subject: "CONGRATULATIONS! You Won a $5000 Gift Card",
+        body: "You have been selected as our lucky winner! Click here immediately to claim your free $5000 cash reward before the offer expires tonight."
+      },
+      ham1: {
+        subject: "Q4 Sprint Planning Meeting Notes",
+        body: "Hi team, thanks for joining today's sprint planning. Attached are the action items and ticket owners for the authentication refactor. Let me know if anything looks off."
+      },
+      ham2: {
+        subject: "GitHub Actions: Build passed on main",
+        body: "Workflow CI / Python Tests completed in 42s with 28 passed tests and 0 failures on commit a4f91c2."
+      }
+    };
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showError(msg) {
+      const el = document.getElementById("errorBanner");
+      if (!msg) {
+        el.style.display = "none";
+        el.textContent = "";
+      } else {
+        el.style.display = "block";
+        el.textContent = msg;
+      }
+    }
+
+    function resetVerdict() {
+      const box = document.getElementById("verdictBox");
+      box.className = "verdict";
+      document.getElementById("verdictTitle").textContent = "Waiting for input";
+      document.getElementById("verdictSub").textContent = "Copy & paste an email or pick a sample to see whether it is SPAM or NOT SPAM.";
+      document.getElementById("probBar").style.width = "0%";
+      document.getElementById("probNumbers").textContent = "P(Spam): — | P(Not Spam): —";
+      document.getElementById("vocabCoverage").textContent = "";
+      document.getElementById("spamChips").innerHTML = `<span class="verdict-sub">None yet</span>`;
+      document.getElementById("hamChips").innerHTML = `<span class="verdict-sub">None yet</span>`;
+      const mini = document.getElementById("miniVerdict");
+      mini.style.display = "none";
+    }
+
+    function clearForm() {
+      document.getElementById("subject").value = "";
+      document.getElementById("body").value = "";
+      showError("");
+      resetVerdict();
+    }
+
+    function loadPreset(key) {
+      document.getElementById("subject").value = PRESETS[key].subject;
+      document.getElementById("body").value = PRESETS[key].body;
+      predictEmail();
+    }
+
+    async function loadStatus() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+        const ev = data.evaluation;
+        document.getElementById("modelBadge").textContent =
+          `Naive Bayes • ${data.total_emails} emails • ${data.vocabulary_size} tokens`;
+        document.getElementById("mAcc").textContent = (ev.accuracy * 100).toFixed(1) + "%";
+        document.getElementById("mPrec").textContent = (ev.precision * 100).toFixed(1) + "%";
+        document.getElementById("mRec").textContent = (ev.recall * 100).toFixed(1) + "%";
+        document.getElementById("mF1").textContent = (ev.f1_score * 100).toFixed(1) + "%";
+      } catch (err) {
+        document.getElementById("modelBadge").textContent = "Server disconnected";
+      }
+    }
+
+    async function predictEmail() {
+      const btn = document.getElementById("predictBtn");
+      const subject = document.getElementById("subject").value;
+      const body = document.getElementById("body").value;
+      const rawThreshold = parseFloat(document.getElementById("threshold").value);
+      const threshold = Number.isFinite(rawThreshold) ? rawThreshold : 0.5;
+
+      showError("");
+      if (!subject.trim() && !body.trim()) {
+        showError("Please paste an email subject or body first.");
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = "Analyzing...";
+      try {
+        const res = await fetch("/api/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ subject, body, threshold })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showError(data.error || "Prediction error");
+          return;
+        }
+
+        const box = document.getElementById("verdictBox");
+        const bar = document.getElementById("probBar");
+        const cls = data.is_spam ? "spam" : "ham";
+        box.className = "verdict " + cls;
+        document.getElementById("verdictTitle").textContent = data.display_label;
+        document.getElementById("verdictSub").textContent =
+          `Confidence: ${(data.confidence * 100).toFixed(2)}% (threshold ${(threshold * 100).toFixed(0)}%)`;
+        bar.style.width = `${(data.spam_probability * 100).toFixed(1)}%`;
+        bar.style.background = data.is_spam ? "var(--spam)" : "var(--ham)";
+        document.getElementById("probNumbers").textContent =
+          `P(Spam): ${(data.spam_probability * 100).toFixed(2)}% | P(Not Spam): ${(data.not_spam_probability * 100).toFixed(2)}%`;
+        document.getElementById("vocabCoverage").textContent =
+          `Matched ${data.matched_tokens} of ${data.total_tokens} extracted tokens against trained vocabulary`;
+
+        const mini = document.getElementById("miniVerdict");
+        mini.style.display = "block";
+        mini.className = "mini-verdict " + cls;
+        mini.textContent = `Prediction: ${data.display_label} — ${(data.confidence * 100).toFixed(1)}% confidence (P(Spam): ${(data.spam_probability * 100).toFixed(1)}%)`;
+
+        const spamChips = document.getElementById("spamChips");
+        spamChips.innerHTML = data.top_spam_tokens.length
+          ? data.top_spam_tokens.map(t => `<span class="chip spam">${escapeHtml(t.token)} (+${t.score})</span>`).join("")
+          : `<span class="verdict-sub">No strong spam signals matched</span>`;
+
+        const hamChips = document.getElementById("hamChips");
+        hamChips.innerHTML = data.top_not_spam_tokens.length
+          ? data.top_not_spam_tokens.map(t => `<span class="chip ham">${escapeHtml(t.token)} (${t.score})</span>`).join("")
+          : `<span class="verdict-sub">No strong not-spam signals matched</span>`;
+      } catch (err) {
+        showError("Could not reach the local server. Make sure app.py is running.");
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "Predict Spam / Not Spam";
+      }
+    }
+
+    async function retrainModel() {
+      const rawAlpha = parseFloat(document.getElementById("alpha").value);
+      const alpha = Number.isFinite(rawAlpha) ? rawAlpha : 1.0;
+      try {
+        const res = await fetch("/api/retrain", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ alpha, use_bigrams: true })
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          showError(err.error || "Retrain failed");
+          return;
+        }
+        await loadStatus();
+        if (document.getElementById("subject").value || document.getElementById("body").value) {
+          await predictEmail();
+        }
+      } catch (err) {
+        showError("Retrain failed: could not reach local server.");
+      }
+    }
+
+    let autoPredictTimer = null;
+
+    function scheduleAutoPredict(delayMs = 250) {
+      clearTimeout(autoPredictTimer);
+      autoPredictTimer = setTimeout(() => {
+        const subject = document.getElementById("subject").value.trim();
+        const body = document.getElementById("body").value.trim();
+        if (!subject && !body) {
+          showError("");
+          resetVerdict();
+          return;
+        }
+        predictEmail();
+      }, delayMs);
+    }
+
+    ["subject", "body"].forEach((id) => {
+      const el = document.getElementById(id);
+      el.addEventListener("paste", () => scheduleAutoPredict(30));
+      el.addEventListener("input", () => scheduleAutoPredict(300));
+    });
+
+    document.getElementById("threshold").addEventListener("change", () => {
+      const subject = document.getElementById("subject").value.trim();
+      const body = document.getElementById("body").value.trim();
+      if (subject || body) {
+        predictEmail();
+      }
+    });
+
+    loadStatus();
+  </script>
+</body>
+</html>

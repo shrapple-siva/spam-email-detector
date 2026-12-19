@@ -1,0 +1,24 @@
+{
+  "dataset": "data/emails.csv",
+  "total_emails": 150,
+  "train_split_size": 120,
+  "test_split_size": 30,
+  "alpha": 1.0,
+  "use_bigrams": true,
+  "vocabulary_size": 3980,
+  "class_doc_counts": {
+    "spam": 75,
+    "not_spam": 75
+  },
+  "evaluation": {
+    "total_samples": 30,
+    "true_positives": 15,
+    "false_positives": 1,
+    "true_negatives": 14,
+    "false_negatives": 0,
+    "accuracy": 0.9667,
+    "precision": 0.9375,
+    "recall": 1.0,
+    "f1_score": 0.9677
+  }
+}
